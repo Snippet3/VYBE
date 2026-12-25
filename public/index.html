@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VYBE — Social Network</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090a10;color:white;font-family:Arial,sans-serif}
+header{height:75px;border-bottom:1px solid #252535;display:flex;align-items:center;justify-content:space-between;padding:0 7%;background:#10111b}
+.logo{font-size:30px;font-weight:900;letter-spacing:3px;color:#a58bff}
+.container{max-width:1100px;margin:35px auto;padding:15px}
+.card{background:#141522;border:1px solid #292a40;border-radius:18px;padding:22px;margin-bottom:20px}
+h1,h2,h3{margin-top:0}
+button{background:#8968ff;color:white;border:0;border-radius:11px;padding:12px 20px;font-weight:bold;cursor:pointer}
+button:hover{background:#a18aff}
+input,textarea,select{width:100%;padding:14px;background:#0b0c14;border:1px solid #34354b;border-radius:10px;color:white;margin:7px 0;outline:none}
+textarea{resize:vertical}
+.hidden{display:none!important}
+.auth{max-width:430px;margin:65px auto}
+.muted{color:#9293a9}
+.layout{display:grid;grid-template-columns:220px 1fr;gap:20px}
+nav button{display:block;width:100%;margin:7px 0;text-align:left;background:#202033}
+.post{padding:17px;border-radius:13px;background:#1c1d2b;margin-top:12px}
+.post p{line-height:1.6;white-space:pre-wrap}
+.error{color:#ff788c}
+#messages{max-height:300px;overflow:auto}
+@media(max-width:700px){.layout{grid-template-columns:1fr}.container{margin:10px auto}header{padding:0 5%}}
+</style>
+</head>
+<body>
+<header>
+<div class="logo">VYBE.</div>
+<div id="userArea" class="muted"></div>
+</header>
+
+<div class="container">
+
+<section id="auth" class="card auth">
+<h1>Добро пожаловать в VYBE</h1>
+<p class="muted">Общайся. Публикуй. Будь собой.</p>
+<div style="display:flex;gap:10px">
+<button onclick="mode='login'">Войти</button>
+<button onclick="mode='register'">Регистрация</button>
+</div>
+<form id="authForm">
+<input id="username" placeholder="Твой никнейм" required>
+<input id="password" type="password" placeholder="Пароль (от 8 символов)" required>
+<button id="authButton" style="width:100%">Войти</button>
+</form>
+<p id="authError" class="error"></p>
+</section>
+
+<section id="main" class="hidden">
+<div class="layout">
+<nav class="card">
+<h2>Меню</h2>
+<button onclick="show('feed')">⌂ Лента</button>
+<button onclick="show('chat')">✉ Сообщения</button>
+<button onclick="show('profile')">◎ Профиль</button>
+<button onclick="logout()">↪ Выйти</button>
+</nav>
+
+<div>
+<section id="feed" class="card">
+<h2>Твоя лента</h2>
+<form id="postForm">
+<textarea id="postText" rows="3" maxlength="1000" placeholder="О чём думаешь?"></textarea>
+<button>Опубликовать</button>
+</form>
+<div id="posts"></div>
+</section>
+
+<section id="chat" class="card hidden">
+<h2>Личные сообщения</h2>
+<select id="people"><option value="">Выбери пользователя</option></select>
+<button onclick="openChat()">Открыть чат</button>
+<div id="messages"></div>
+<form id="messageForm" class="hidden">
+<input id="messageText" placeholder="Напиши сообщение..." maxlength="2000">
+<button>Отправить</button>
+</form>
+</section>
+
+<section id="profile" class="card hidden">
+<h2>Мой профиль</h2>
+<h3 id="profileName"></h3>
+<p class="muted">Добро пожаловать в сообщество VYBE!</p>
+</section>
+</div>
+</div>
+</section>
+</div>
+
+<script>
+let mode="login";
+let token=localStorage.getItem("vybe_token");
+let currentUser=null;
+let selectedUser=null;
+
+const el=id=>document.getElementById(id);
+
+function headers(){
+return {
+"Content-Type":"application/json",
+...(token?{"Authorization":"Bearer "+token}:{})
+};
+}
+
+async function api(url,options={}){
+const response=await fetch(url,{
+...options,
+headers:{...headers(),...(options.headers||{})}
+});
+const data=await response.json();
+if(!response.ok)throw Error(data.error||"Ошибка");
+return data;
+}
+
+function show(section){
+["feed","chat","profile"].forEach(id=>el(id).classList.add("hidden"));
+el(section).classList.remove("hidden");
+}
+
+function enter(user){
+currentUser=user;
+el("auth").classList.add("hidden");
+el("main").classList.remove("hidden");
+el("userArea").textContent="@"+user.username;
+el("profileName").textContent="@"+user.username;
+loadPosts();
+loadPeople();
+}
+
+el("authForm").onsubmit=async e=>{
+e.preventDefault();
+el("authError").textContent="";
+try{
+const data=await api(mode==="register"?"/api/register":"/api/login",{
+method:"POST",
+body:JSON.stringify({
+username:el("username").value,
+password:el("password").value
+})
+});
+token=data.token;
+localStorage.setItem("vybe_token",token);
+enter(data.user);
+}catch(error){
+el("authError").textContent=error.message;
+}
+};
+
+async function loadPosts(){
+try{
+const data=await api("/api/posts");
+el("posts").innerHTML="";
+data.posts.forEach(post=>{
+const div=document.createElement("div");
+div.className="post";
+const name=document.createElement("b");
+name.textContent="@"+post.username;
+const text=document.createElement("p");
+text.textContent=post.body;
+div.append(name,text);
+el("posts").append(div);
+});
+}catch(error){console.error(error);}
+}
+
+el("postForm").onsubmit=async e=>{
+e.preventDefault();
+try{
+await api("/api/posts",{
+method:"POST",
+body:JSON.stringify({body:el("postText").value})
+});
+el("postText").value="";
+loadPosts();
+}catch(error){alert(error.message);}
+};
+
+async function loadPeople(){
+try{
+const data=await api("/api/users");
+el("people").innerHTML='<option value="">Выбери пользователя</option>';
+data.users.forEach(user=>{
+const option=document.createElement("option");
+option.value=user.id;
+option.textContent="@"+user.username;
+el("people").append(option);
+});
+}catch(error){console.error(error);}
+}
+
+async function openChat(){
+selectedUser=el("people").value;
+if(!selectedUser)return alert("Выбери пользователя");
+el("messageForm").classList.remove("hidden");
+const data=await api("/api/messages/"+selectedUser);
+el("messages").innerHTML="";
+data.messages.forEach(message=>{
+const div=document.createElement("div");
+div.className="post";
+div.textContent=message.body;
+el("messages").append(div);
+});
+}
+
+el("messageForm").onsubmit=async e=>{
+e.preventDefault();
+try{
+await api("/api/messages",{
+method:"POST",
+body:JSON.stringify({
+receiverId:selectedUser,
+body:el("messageText").value
+})
+});
+el("messageText").value="";
+openChat();
+}catch(error){alert(error.message);}
+};
+
+async function logout(){
+try{await api("/api/logout",{method:"POST"});}catch(error){}
+token=null;
+localStorage.removeItem("vybe_token");
+location.reload();
+}
+
+(async()=>{
+if(token){
+try{
+const data=await api("/api/me");
+enter(data.user);
+}catch(error){
+token=null;
+localStorage.removeItem("vybe_token");
+}
+}
+})();
+</script>
+</body>
+</html>
